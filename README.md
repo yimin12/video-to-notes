@@ -1,108 +1,79 @@
 # vedio-converter
 
-Turn videos (uploads or YouTube URLs) into structured knowledge notes —
-like NotebookLM, but local-first — then push them to NotebookLM and Notion.
-Full stack, fully dockerized.
+Convert videos into transcripts and searchable Markdown study notes with selected video frames through a browser interface or a local Python CLI.
 
-## Stack
+![Architecture showing job orchestration and the video-to-notes pipeline](docs/images/architecture.svg)
 
-| Service | Image | Role |
-|---|---|---|
-| `frontend` | nginx + React (Vite) | upload UI, live progress, note viewer — http://localhost:8080 |
-| `api` | FastAPI | upload/enqueue videos, job state, notes |
-| `worker` ×3 | Python + ffmpeg + faster-whisper | the pipeline; 3 replicas = 3 videos in parallel |
-| `redis` | redis:7 | job queue (RQ) |
-| `db` | postgres:16 | persistence: jobs, transcripts, notes |
+## What it does
 
-Pipeline per video: `ffmpeg → 16 kHz WAV → 10-min chunks → faster-whisper
-(local) → Claude API → note.md`. Notes are theory highlights grouped by
-topic (no timestamps). The pipeline also saves a still frame each time the
-picture changes; Claude picks the frames showing a formula, chart or table,
-and the note embeds the screenshot plus the formula in LaTeX (`$$ … $$`). Every stage checkpoints under
-`data/.cache/<content-hash>/`, so a crashed/retried job resumes instead of
-restarting. Notes are stored in Postgres **and** written to
-`data/output/<title>/` on the host for the NotebookLM/Notion export step.
+- Accepts browser uploads and imports local folders, YouTube videos and YouTube playlists.
+- Transcribes audio locally with faster-whisper or reuses available subtitles on the web import path.
+- Optionally uses Claude to organize the transcript by topic and select frames that show formulas, charts and tables.
+- Groups imported course notes into a searchable bookshelf with Markdown downloads.
 
-## Quick start
+## Architecture
 
-```bash
-cp .env.example .env        # add ANTHROPIC_API_KEY (optional: transcript-only without it)
-docker compose up --build   # first build downloads the whisper model on first job
-open http://localhost:8080
+```mermaid
+flowchart LR
+    UI["React browser UI"] --> API["FastAPI"]
+    API --> Queue["Redis / RQ"]
+    API --> DB["PostgreSQL"]
+    Queue --> Worker["RQ worker"]
+    Worker --> Media["ffmpeg and subtitle import"]
+    Media --> Transcript["Transcript"]
+    Transcript --> Model["Optional Claude summarization"]
+    Media --> Model
+    Model --> Output["Markdown and selected frames"]
+    Worker --> DB
+    Worker --> Cache["Shared disk cache"]
 ```
 
-> Give Docker Desktop ≥ 16 GB memory for 3 parallel `medium` workers
-> (each worker peaks ~3–4 GB). Or set `WHISPER_MODEL=small` in `.env`.
+The [API](src/vconvert/server/api.py) queues jobs and serves progress and notes. The [worker](src/vconvert/server/tasks.py) processes media, records state in PostgreSQL and writes Markdown artifacts to a shared volume.
 
-Scale parallelism: `docker compose up --scale worker=2` (default 3).
+## Engineering highlights
 
-## CI/CD (dockerized)
+- **Recoverable stages.** Audio chunks, chunk transcripts, extracted visuals and summary spans are cached on disk. Retrying a job can reuse completed work.
+- **Subtitle reuse.** Web imports can build a transcript from usable subtitles and skip Whisper. The subtitle parser also supports chapter headings in the transcript.
+- **Long-video summarization.** The [summarizer](src/vconvert/summarize.py) summarizes long transcripts in spans and caches the intermediate notes before merging them, so a retry can reuse completed model calls.
+- **Separate worker processes.** RQ workers handle media processing outside the API process while the UI polls for progress. Compose exposes worker count as a deployment choice.
 
-`.github/workflows/ci.yml`:
+## Tech stack
 
-1. **test** — builds the backend image's `test` target and runs pytest *inside* the container
-2. **build** — builds production backend + frontend images (BuildKit, GHA cache)
-3. **push** — on `main`, publishes both to GHCR (`ghcr.io/<repo>/backend|frontend`)
+Python 3.10+, Typer, ffmpeg, faster-whisper, yt-dlp, Anthropic SDK, FastAPI, SQLAlchemy, PostgreSQL, Redis/RQ, React, Vite, nginx and Docker Compose.
 
-Deploy anywhere by pointing compose at the GHCR images.
+## Getting started
 
-## Local CLI (no Docker)
+### Local transcript-only CLI
 
-The original CLI still works for ad-hoc use:
+Install Python 3.10 or newer, uv and FFmpeg with both `ffmpeg` and `ffprobe` available. Use a local video file you can process. The first transcription needs network access if the selected Whisper model is missing from the local cache.
 
-```bash
-uv sync && uv run vconvert run            # processes everything in input/
-uv run vconvert run URL --skip-summary -j 3
+```sh
+uv sync --locked
+uv run vconvert run input/demo.mp4 --skip-summary --model tiny --jobs 1
 ```
 
-## YouTube import
+The CLI writes transcripts under `output/`. URL ingestion also needs yt-dlp. For Claude-generated notes, supply `ANTHROPIC_API_KEY` and omit `--skip-summary`.
 
-Paste a video or playlist URL in the web UI, `POST /api/youtube {"url": …}`, or run
-`/convert-vedio <url>` in Claude Code. The video is downloaded (≤720p, yt-dlp) into
-`<input>/YouTube/<playlist or channel>/<NN_title>.mp4` with a `source.json` (URL, id,
-chapters, subtitles) and then flows exactly like an imported folder, so it shows up as a
-book and `tools/mkbook.py` can typeset it. When the author uploaded subtitles they become
-the transcript (chapters as headings) and Whisper is skipped; chaptered whiteboard talks
-also get a still per chapter. `GET /api/youtube/preview?url=…` shows title, count and the
-time estimate first. Sign-in walls: set `YTDLP_COOKIES_FROM_BROWSER=chrome` or
-`YTDLP_COOKIES_FILE=cookies.txt`. Keep yt-dlp current (`brew upgrade yt-dlp`): an old
-build fails mid-download with HTTP 403. Design notes: `docs/youtube-import-design.md`.
+### Browser interface
 
-## Bookshelf (web UI → 书架)
+Install Docker with Compose and start a single worker for local development.
 
-The home page is a shelf of books with generated covers. **Every top-level folder you
-import becomes one book**; opening a book shows its notes as a collapsible tree
-(course → chapter → lecture), with in-book search and a `.md` download.
+```sh
+cp .env.example .env
+docker compose up --build --scale worker=1
+```
 
-- A book's text is built automatically from the imported videos' notes, with their
-  screenshots. If a hand-condensed file `<output>/NotebookLM/<course>.md` exists it is
-  used instead (that is how the three 示例课程 books are shown).
-- Custom cover: put an image at `<output>/NotebookLM/covers/<course>.jpg` (or `.png`,
-  `.webp`); otherwise a cover is generated from the title, each book getting its own colour.
-- Chapters and lectures keep the input folder's names and natural order (1, 2, … 10).
+Open port `8080` on your local machine. The [Compose configuration](docker-compose.yml) supplies Redis and PostgreSQL and mounts `data/` for shared storage. Set `ANTHROPIC_API_KEY` in `.env` to generate notes. With the key unset, the worker produces a transcript. Both the CLI and the Compose stack can run on a local machine without the original homelab.
 
-## Apple Books
+## Tests
 
-`.venv/bin/python tools/apple_books.py [--import]` turns the typeset books into
-`books/AppleBooks/<title>.pdf`: oversized screenshots are shrunk for smooth paging, the
-title and author are set so Books shows a real name, and the outline is the table of
-contents. `--import` adds them to Apple Books. New books go in its `BOOKS` list. The three
-示例课程 courses ship as one book: `tools/mkbook.py` builds each course and then merges them
-(`--merge` re-merges only). All builders share `tools/booklib.py`.
+```sh
+uv sync --locked --all-extras
+uv run pytest tests
+```
 
-## Export to NotebookLM / Notion
+23 tests cover the pipeline components and the YouTube helpers; they run offline in under a second.
 
-From a Claude Code session in this repo: ask Claude to export
-`data/output/<title>/` — it pushes the note + transcript to NotebookLM
-(`add_source`) and creates a structured Notion page via MCP connectors.
+## Status and limitations
 
-## Video agent and course cheatsheets
-
-Ask `video-converter` to turn a Xiaohongshu, YouTube, Bilibili URL or local video into
-Chinese notes and a cheatsheet. Codex and Claude Code agent configurations share
-[one workflow](docs/agents/video-converter.md); platform access depends on the live URL and login state.
-
-Use `$course-cheatsheet` in Codex, or `/convert-vedio` in Claude Code (its cheatsheet step, see
-the skill's CHEATSHEET.md) with existing
-notes: compact highlights, practical examples, and one-line guidance on when to use each method.
-Example: `让 video-converter 处理这个视频链接，生成带例子和简短适用场景总结的速查表。`
+Transcription speed and memory depend on the selected Whisper model and worker count. YouTube imports depend on yt-dlp and available media. Whisper is used when the subtitle import cannot produce a transcript. Claude summarization sends transcript text and sampled frames to the configured external API. Review generated notes against the source when accuracy matters.

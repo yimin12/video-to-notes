@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 365" role="img" aria-labelledby="title description">
+  <title id="title">From video to study notes</title>
+  <desc id="description">Local transcription with optional Claude summarization.</desc>
+  <rect width="1000" height="365" rx="20" fill="#0e1726"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="32" y="56" font-size="34" font-weight="700" fill="#f8fafc">From video to study notes</text>
+    <text x="33" y="86" font-size="17" fill="#bac8db">Local transcription with optional Claude summarization.</text>
+    <text x="33" y="127" font-size="13" font-weight="700" letter-spacing="2" fill="#78e6cb">JOB ORCHESTRATION</text>
+    <rect x="32" y="137" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="45" y="166" font-size="17" font-weight="650" fill="#f8fafc">React interface</text>
+    <text x="45" y="188" font-size="13" fill="#bac8db">Upload or import a video</text>
+    <path d="M252 172h14m-5 -5 5 5-5 5" fill="none" stroke="#78e6cb" stroke-width="2"/>
+    <rect x="272" y="137" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="285" y="166" font-size="17" font-weight="650" fill="#f8fafc">FastAPI</text>
+    <text x="285" y="188" font-size="13" fill="#bac8db">Create and track jobs</text>
+    <path d="M492 172h14m-5 -5 5 5-5 5" fill="none" stroke="#78e6cb" stroke-width="2"/>
+    <rect x="512" y="137" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="525" y="166" font-size="17" font-weight="650" fill="#f8fafc">Redis / RQ</text>
+    <text x="525" y="188" font-size="13" fill="#bac8db">Queue work for workers</text>
+    <rect x="752" y="137" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="765" y="166" font-size="17" font-weight="650" fill="#f8fafc">PostgreSQL</text>
+    <text x="765" y="188" font-size="13" fill="#bac8db">Persist job state and notes</text>
+    <text x="33" y="245" font-size="13" font-weight="700" letter-spacing="2" fill="#b8b8ff">MEDIA PIPELINE</text>
+    <rect x="32" y="255" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="45" y="284" font-size="17" font-weight="650" fill="#f8fafc">RQ worker</text>
+    <text x="45" y="306" font-size="13" fill="#bac8db">ffmpeg audio and frames</text>
+    <path d="M252 290h14m-5 -5 5 5-5 5" fill="none" stroke="#b8b8ff" stroke-width="2"/>
+    <rect x="272" y="255" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="285" y="284" font-size="17" font-weight="650" fill="#f8fafc">Transcript</text>
+    <text x="285" y="306" font-size="13" fill="#bac8db">Whisper or subtitles</text>
+    <path d="M492 290h14m-5 -5 5 5-5 5" fill="none" stroke="#b8b8ff" stroke-width="2"/>
+    <rect x="512" y="255" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="525" y="284" font-size="17" font-weight="650" fill="#f8fafc">Optional Claude API</text>
+    <text x="525" y="306" font-size="13" fill="#bac8db">Select visuals and summarize</text>
+    <path d="M732 290h14m-5 -5 5 5-5 5" fill="none" stroke="#b8b8ff" stroke-width="2"/>
+    <rect x="752" y="255" width="216" height="72" rx="10" fill="#19283b" stroke="#344962"/>
+    <text x="765" y="284" font-size="17" font-weight="650" fill="#f8fafc">Markdown output</text>
+    <text x="765" y="306" font-size="13" fill="#bac8db">Notes with selected frames</text>
+  </g>
+</svg>
